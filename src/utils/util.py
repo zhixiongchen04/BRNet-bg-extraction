@@ -12,14 +12,14 @@ def parse_arguments():
     parser.add_argument("--n_epochs", type=int, default=500, help="number of epochs of training")
     parser.add_argument("--exp_name", type=str, default="myEXP", help="name of the experiment")
     parser.add_argument("--results_dir", type=str, default="./results", help="root directory to save results")
-    parser.add_argument("--input_frames", type=int, default=61, help="# of input frames")
+    parser.add_argument("--input_frames", type=int, default=11, help="# of input frames")
     # parser.add_argument("--cuda_device", type=int, default=[0], nargs="+", help="cuda devices to use")
 
     # dataset
     parser.add_argument("--is_zarr", action="store_true", help="noisy_data is zarr")
     parser.add_argument("--is_folder", action="store_true", help="noisy_data is folder")
     parser.add_argument("--noisy_data", type=str, nargs="+", help="List of path to the noisy data")
-    parser.add_argument("--patch_size", type=int, default=[61, 128, 128], nargs="+", help="size of the patches")
+    parser.add_argument("--patch_size", type=int, default=[11, 128, 128], nargs="+", help="size of the patches")
     parser.add_argument("--patch_interval", type=int, default=[1, 64, 64], nargs="+", help="size of the patch interval")
     parser.add_argument("--batch_size", type=int, default=16, help="size of the batches")
 

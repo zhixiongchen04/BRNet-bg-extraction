@@ -123,30 +123,241 @@ Representative frame is visualized and updated as training progresses.
 Only supports training on GPU, and currently it requires more than 6.5GB of GPU memory.
 
 ## Getting Started (code)
-**1. Train SUPPORT**
-```
-python -m src.train --exp_name mytest --noisy_data ./data/sample_data.tif --n_epochs 11 --checkpoint_interval 10
-```
-It will train a network using the sample data (For faster demo, the above code trains the network only for few iterations with small data).
+This repository now contains both the original SUPPORT workflow and several additional utilities developed in this fork:
 
-For more options, please refer to the manual through the following code.
+- the original SUPPORT training / inference pipeline
+- a rotation-based four-branch blind-region model in `model/SUPPORT_blind_region.py`
+- a default no-U-Net / branch-only training mode for the blind-region model
+- optional STD-mask-constrained training loss based on `STD frame -> spatial band-pass -> find maxima -> circular ROI mask`
+- blind-region inference on either a single TIFF file or a folder of TIFFs
+- utilities for running inference across multiple saved checkpoints
+- utilities for receptive-field visualization, training-log plotting, and trace-viewer generation
+
+### 1. Train the original SUPPORT model
+
+```
+python -m src.train --exp_name mytest --noisy_data ./data/sample_data.tif --n_epochs 11 --checkpoint_interval 10 --input_frames 11
+```
+
+This trains the original spatiotemporal SUPPORT model. Trained checkpoints are saved under:
+
+```
+results/saved_models/<exp_name>/
+```
+
+For example:
+
+```
+results/saved_models/mytest/model_10.pth
+```
+
+Batch-wise loss logging is also written to:
+
+```
+results/logs/<exp_name>_batch_losses.csv
+```
+
+For all available options:
+
 ```
 python -m src.train --help
 ```
 
-**2. Inference with SUPPORT**
-
-After training the network, the trained model will be saved on `results/saved_models/mytest/model_X.pth`, where X is the epoch of training.
+### 2. Run inference with the original SUPPORT model
 
 ```
 python -m src.test
 ```
 
-It will save the denoised file on `results/images/mytest/denoised_X.tif`.
+Edit `src/test.py` to change the model path, data path, and output path for your own use case.
 
-<div align="center"><img src="data/sample_data.png" width="20%"/><img src="data/denoised_10.png" width="20%"/></div>
+### 3. Train the blind-region SUPPORT variant
 
-Edit `src/test.py` file to change the path to infer with your data and models.
+The blind-region model is implemented in:
+
+```
+model/SUPPORT_blind_region.py
+```
+
+Main properties of this variant:
+
+- it uses a four-direction rotation-based blind-region branch
+- `blind_region_offset` controls the blind-region size
+- blind-region size is `2 * offset + 1`
+- by default, the surrounding-frame U-Net branch is disabled, so the model runs as a true single-frame / branch-only model
+
+Training entry point:
+
+```
+src/train_blind_region.py
+```
+
+### 4. Train the no-U-Net four-branch blind-region model with the current default mask-constrained loss
+
+The current default training loss in `src/train_blind_region.py` is:
+
+- neuron-region reconstruction loss: same L1 / L2 objective as before
+- background-region residual constraint: the residual `(output - input)` is driven to zero in background pixels
+
+The neuron/background mask is generated automatically from each training stack by:
+
+1. computing the stack standard-deviation frame
+2. applying a spatial band-pass filter
+3. running an ImageJ-like `Find Maxima` step
+4. drawing circular ROIs around detected maxima
+
+Default command:
+
+```
+/home/zhixiong/miniconda3/envs/env/bin/python src/train_blind_region.py \
+  --train-data results/stack_fov_overlap/22_4/4_6.tif \
+  --save-subdir masked_bg_constraint \
+  --exp-name mytest \
+  --n-epochs 11 \
+  --depth 5 \
+  --blind-region-offset 5 \
+  --checkpoint-interval 1 \
+  --bandpass-low 3 \
+  --bandpass-high 10 \
+  --maxima-prominence 0.02 \
+  --mask-roi-radius 3 \
+  --bg-residual-weight 1
+```
+
+Outputs are saved to:
+
+```
+results/<save_subdir>/<exp_name>/
+```
+
+For the above command:
+
+```
+results/masked_bg_constraint/mytest/
+```
+
+The generated mask debugging files are also saved there:
+
+```
+results/masked_bg_constraint/mytest/mask_debug/
+```
+
+### 5. Train the same blind-region model without the mask-constrained loss
+
+If you want to disable the mask-based loss and go back to the plain full-frame reconstruction loss, use:
+
+```
+/home/zhixiong/miniconda3/envs/env/bin/python src/train_blind_region.py \
+  --train-data results/stack_fov_overlap/22_4/4_6.tif \
+  --save-subdir no_mask_constraint \
+  --exp-name mytest \
+  --n-epochs 11 \
+  --depth 5 \
+  --blind-region-offset 5 \
+  --checkpoint-interval 1 \
+  --no-std-mask-loss
+```
+
+### 6. Run inference with the blind-region model
+
+Inference entry point:
+
+```
+src/test_blind_region_overlap.py
+```
+
+This script supports:
+
+- a single TIFF file
+- a directory of TIFF files
+- automatic checkpoint architecture inference from the saved `state_dict`
+
+Example: run inference with the final masked-loss checkpoint on the same stack used for training:
+
+```
+/home/zhixiong/miniconda3/envs/env/bin/python src/test_blind_region_overlap.py \
+  --model-file results/masked_bg_constraint/mytest/model_10.pth \
+  --test-dir results/stack_fov_overlap/22_4/4_6.tif \
+  --output-dir results/masked_bg_constraint \
+  --blind-region-offset 5 \
+  --device cuda:1
+```
+
+This will write:
+
+```
+results/masked_bg_constraint/post_denoised_4_6.tif
+```
+
+### 7. Run inference for multiple blind-region checkpoints
+
+If you want to run all saved blind-region checkpoints in a folder, you may loop through them as follows:
+
+```
+for epoch in $(seq 0 10); do
+  /home/zhixiong/miniconda3/envs/env/bin/python src/test_blind_region_overlap.py \
+    --model-file results/masked_bg_constraint/mytest/model_${epoch}.pth \
+    --test-dir results/stack_fov_overlap/22_4/4_6.tif \
+    --output-dir results/masked_bg_constraint \
+    --blind-region-offset 5 \
+    --device cuda:1
+  mv results/masked_bg_constraint/post_denoised_4_6.tif \
+     results/masked_bg_constraint/post_denoised_4_6_epoch_${epoch}.tif
+done
+```
+
+### 8. Run inference across multiple original SUPPORT checkpoints
+
+For the original SUPPORT model, the helper script below runs one patch / stack through checkpoints from multiple epochs and saves one output per epoch:
+
+```
+scripts/infer_patch_different_epochs.py
+```
+
+Example:
+
+```
+/home/zhixiong/miniconda3/envs/env/bin/python scripts/infer_patch_different_epochs.py \
+  --patch-file data/neuron/22_4_overlap/4_6.tif \
+  --checkpoint-dir results/saved_models_22_4_overlap/mytest \
+  --output-dir results/different_epochs \
+  --epoch-start 0 \
+  --epoch-end 100 \
+  --epoch-step 10
+```
+
+### 9. Additional utilities added in this fork
+
+**Receptive-field visualization**
+
+- `nvlabs_shift_blindspot_receptive_field_demo.ipynb`
+- `scripts/generate_nvlabs_blindspot_notebook.py`
+
+These files visualize a rotation-based blind-region / blind-spot receptive field with tunable offset.
+
+**Training-log plotting**
+
+- `scripts/plot_training_losses.py`
+
+This script parses training logs and saves separate loss figures.
+
+**Interactive trace viewer**
+
+- `scripts/generate_trace_viewer.py`
+- `traces_viewer.html`
+- `traces_and_bg_viewer.html`
+
+These files generate linked HTML trace viewers for neuron and background traces stored in Excel files.
+
+### 10. Notes
+
+- The blind-region branch-only model uses true single-frame training / inference when `--use-unet-branch` is not provided.
+- `blind_region_offset=5` corresponds to an `11 x 11` blind region.
+- `src/test_blind_region_overlap.py` requires the correct `--blind-region-offset` because that value is not stored in the checkpoint.
+- If CUDA is available, the blind-region scripts default to `cuda:1`.
+
+
+
 
 
 
@@ -221,4 +432,3 @@ Demo data so that we can take a look (if Possible)
 If you find our method useful or interesting, please give us star! 🌟
 
 [![Star History Chart](https://api.star-history.com/svg?repos=NICALab/SUPPORT&type=Date)](https://star-history.com/#NICALab/SUPPORT&Date)
-

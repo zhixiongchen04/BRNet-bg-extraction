@@ -1,5 +1,6 @@
 import torch
 import torch.nn as nn
+import numpy as np
 
 from model.convhole import ConvHole2D
 
@@ -28,16 +29,17 @@ class SUPPORT(nn.Module):
 
         self.in_channels = in_channels
         self.out_channels = 1
-        self.mid_channels = mid_channels
+        self.mid_channels = (np.asarray(mid_channels) / 1).astype(int).tolist()
+        mid_channels = self.mid_channels
         self.depth = depth
         self.depth3x3 = depth
-        self.depth5x5 = depth - 2
+        self.depth5x5 = depth-2 
         
-        self.blind_conv_channels = blind_conv_channels
-        self.one_by_one_channels = one_by_one_channels
+        self.blind_conv_channels = int(blind_conv_channels / 1)
+        self.one_by_one_channels = (np.asarray(one_by_one_channels) / 1).astype(int).tolist()
 
-        self.last_layer_channels = last_layer_channels
-        
+        self.last_layer_channels = (np.asarray(last_layer_channels) / 1).astype(int).tolist()
+
         if type(bs_size) == int:
             bs_size = [bs_size, bs_size]
         self.bs_size = bs_size
@@ -63,14 +65,14 @@ class SUPPORT(nn.Module):
         
         # last layer
         last_layers = []
-        for idx, c in enumerate(last_layer_channels):
+        for idx, c in enumerate(self.last_layer_channels):
             if idx == 0:
                 if bp is False and self.twod is False:
-                    last_layers.append(nn.Conv2d(2*one_by_one_channels[-1], c, kernel_size=1, padding=0))
+                    last_layers.append(nn.Conv2d(2*self.one_by_one_channels[-1], c, kernel_size=1, padding=0))
                 else:
-                    last_layers.append(nn.Conv2d(one_by_one_channels[-1], c, kernel_size=1, padding=0))
+                    last_layers.append(nn.Conv2d(self.one_by_one_channels[-1], c, kernel_size=1, padding=0))
             else:
-                last_layers.append(nn.Conv2d(last_layer_channels[idx-1], c, kernel_size=1, padding=0))
+                last_layers.append(nn.Conv2d(self.last_layer_channels[idx-1], c, kernel_size=1, padding=0))
         last_layers.append(nn.Conv2d(c, self.out_channels, kernel_size=1, padding=0))
 
         self.last_layers = nn.ModuleList(last_layers)
@@ -106,13 +108,13 @@ class SUPPORT(nn.Module):
         # c_in_first = self.one_by_one_channels[-1] + 1
         for d in range(self.depth3x3 - 1):
             c_in = 1 if d == 0 else self.blind_conv_channels
-            self.scalars_3x3.append(nn.Parameter(torch.ones(c_in), requires_grad=True))
+            self.scalars_3x3.append(nn.Parameter(torch.ones(int(c_in)), requires_grad=True))
         self.scalars_3x3 = nn.ParameterList(self.scalars_3x3)
 
         self.scalars_5x5 = []
         for d in range(self.depth5x5 - 1):
             c_in = 1 if d == 0 else self.blind_conv_channels
-            self.scalars_5x5.append(nn.Parameter(torch.ones(c_in), requires_grad=True))
+            self.scalars_5x5.append(nn.Parameter(torch.ones(int(c_in)), requires_grad=True))
         self.scalars_5x5 = nn.ParameterList(self.scalars_5x5)
 
         # (BS) first layer to process Unet output

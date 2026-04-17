@@ -6,6 +6,39 @@ from tqdm import tqdm
 from src.utils.dataset import DatasetSUPPORT_test_stitch
 from model.SUPPORT import SUPPORT
 
+device = 'cuda:1' if torch.cuda.is_available() else 'cpu'
+
+
+def load_state_dict_safely(model_file, map_location):
+    load_kwargs = {"map_location": map_location}
+    try:
+        checkpoint = torch.load(model_file, weights_only=True, **load_kwargs)
+    except TypeError:
+        checkpoint = torch.load(model_file, **load_kwargs)
+
+    if isinstance(checkpoint, dict) and "state_dict" in checkpoint:
+        checkpoint = checkpoint["state_dict"]
+
+    return checkpoint
+
+
+def load_demo_tif(data_file):
+    demo_tif = torch.from_numpy(skio.imread(data_file).astype(np.float32)).float()
+
+    if demo_tif.ndim == 2:
+        demo_tif = demo_tif.unsqueeze(0)
+    elif demo_tif.ndim != 3:
+        raise ValueError(f"Expected a 2D or 3D image, but got shape {tuple(demo_tif.shape)}")
+
+    return demo_tif
+
+
+def get_output_stack(denoised_stack, in_channels):
+    if in_channels == 1:
+        return denoised_stack
+
+    frame_margin = (in_channels - 1) // 2
+    return denoised_stack[frame_margin:-frame_margin, :, :]
 
 def validate(test_dataloader, model):
     """
@@ -28,7 +61,7 @@ def validate(test_dataloader, model):
         # insert the results if the stack value was NaN
         # or, half of the output volume
         for _, (noisy_image, _, single_coordinate) in enumerate(tqdm(test_dataloader, desc="validate")):
-            noisy_image = noisy_image.cuda() #[b, z, y, x]
+            noisy_image = noisy_image.to(device) #[b, z, y, x]
             noisy_image_denoised = model(noisy_image)
             T = noisy_image.size(1)
             for bi in range(noisy_image.size(0)): 
@@ -54,29 +87,58 @@ def validate(test_dataloader, model):
 
 
 if __name__ == '__main__':
-    ########## Change it with your data ##############
-    data_file = "./data/Xiaohan/sample/cropped2-2.tif"
-    model_file = "./src/GUI/trained_models/bs1.pth" # "./results/saved_models/mytest/model_0.pth"
-    output_file = "./results/xiaohan_denoised_0.tif"
-    patch_size = [61, 64, 64]
-    patch_interval = [1, 32, 32]
+    # base_data = "./data/neuron/22_4_overlap/"
+    # output_base = "./results/stack_fov_overlap/22_4/"
+    
+    # for i in range(6):
+    #     for j in range(8):
+    #         ########## Change it with your data ##############
+    #         data_file = f"{base_data}/{i}_{j}.tif"
+    #         print(f"Processing {data_file}...")
+    #         model_file = "./results/saved_models_22_4_overlap/mytest/model_100.pth" # "./results/saved_models/mytest/model_0.pth"
+    #         output_file = f"{output_base}/{i}_{j}.tif"
+    #         patch_size = [11, 512, 512]
+    #         patch_interval = [1, 512, 512]
+    #         batch_size = 16    # lower it if memory exceeds.
+    #         bs_size = 3    # modify if you changed bs_size when training.
+    #         bp_mode = False
+    #         ##################################################
+
+    #         model = SUPPORT(in_channels=11, mid_channels=[64, 128, 256, 512, 1024], depth=5,\
+    #                 blind_conv_channels=64, one_by_one_channels=[32, 16], last_layer_channels=[64, 32, 16], bs_size=bs_size, bp=bp_mode).to(device)
+
+    #         model.load_state_dict(torch.load(model_file))
+
+    #         demo_tif = torch.from_numpy(skio.imread(data_file).astype(np.float32)).type(torch.FloatTensor)
+    #         demo_tif = demo_tif[:, :, :]
+
+    #         testset = DatasetSUPPORT_test_stitch(demo_tif, patch_size=patch_size,\
+    #             patch_interval=patch_interval)
+    #         testloader = torch.utils.data.DataLoader(testset, batch_size=batch_size)
+    #         denoised_stack = validate(testloader, model)
+    #         skio.imsave(output_file, denoised_stack[(model.in_channels-1)//2:-(model.in_channels-1)//2, : , :], metadata={'axes': 'TYX'})
+
+    # ######## Change it with your data ##############
+    data_file = "./data/neuron/22_4_test/4_6.tif"
+    model_file = "./results/saved_models_center_22_4/mytest/model_93.pth" # "./results/saved_models/mytest/model_0.pth"
+    output_file = "./results/4_6_test.tif"
+    patch_size = [11, 128, 128]
+    patch_interval = [1, 64, 64]
     batch_size = 16    # lower it if memory exceeds.
     bs_size = 3    # modify if you changed bs_size when training.
     bp_mode = False
     ##################################################
 
-    model = SUPPORT(in_channels=61, mid_channels=[16, 32, 64, 128, 256], depth=5,\
-            blind_conv_channels=64, one_by_one_channels=[32, 16], last_layer_channels=[64, 32, 16], bs_size=bs_size, bp=bp_mode).cuda()
+    model = SUPPORT(in_channels=11, mid_channels=[64, 128, 256, 512, 1024], depth=5,\
+            blind_conv_channels=64, one_by_one_channels=[32, 16], last_layer_channels=[64, 32, 16], bs_size=bs_size, bp=bp_mode).to(device)
 
-    model.load_state_dict(torch.load(model_file))
+    model.load_state_dict(load_state_dict_safely(model_file, device))
 
-    demo_tif = torch.from_numpy(skio.imread(data_file).astype(np.float32)).type(torch.FloatTensor)
-    demo_tif = demo_tif[:, :, :]
+    demo_tif = load_demo_tif(data_file)
 
     testset = DatasetSUPPORT_test_stitch(demo_tif, patch_size=patch_size,\
         patch_interval=patch_interval)
     testloader = torch.utils.data.DataLoader(testset, batch_size=batch_size)
     denoised_stack = validate(testloader, model)
-
     print(denoised_stack.shape)
-    skio.imsave(output_file, denoised_stack[(model.in_channels-1)//2:-(model.in_channels-1)//2, : , :], metadata={'axes': 'TYX'})
+    skio.imsave(output_file, get_output_stack(denoised_stack, model.in_channels), metadata={'axes': 'TYX'})
