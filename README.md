@@ -1,4 +1,4 @@
-# SUPPORT_modified
+#   Self-supervised denoising + background extraction framework
 
 `SUPPORT_modified` is a research-oriented repository for self-supervised denoising and background-estimation experiments on neural imaging data. This codebase started from the original [SUPPORT](https://github.com/NICALab/SUPPORT) repository, but the current blind-region branch-only model in this repo is much more directly inspired by NVIDIA's blind-spot denoising work, especially *High-Quality Self-Supervised Deep Image Denoising*.
 
