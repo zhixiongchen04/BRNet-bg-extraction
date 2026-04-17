@@ -1,11 +1,13 @@
 #   Self-supervised denoising + background extraction framework
 
-`SUPPORT_modified` is a research-oriented repository for self-supervised denoising and background-estimation experiments on neural imaging data. This codebase started from the original [SUPPORT](https://github.com/NICALab/SUPPORT) repository, but the current blind-region branch-only model in this repo is much more directly inspired by NVIDIA's blind-spot denoising work, especially *High-Quality Self-Supervised Deep Image Denoising*.
+`BRNet-bg-extraction` is a research-oriented repository for self-supervised denoising and background-estimation experiments on neural imaging data. This codebase started from the original [SUPPORT](https://github.com/NICALab/SUPPORT) repository, but the current blind-region branch-only model in this repo is much more directly inspired by NVIDIA's blind-spot denoising work, especially *High-Quality Self-Supervised Deep Image Denoising*.
 
 In other words:
 
 - the original SUPPORT repository remains the code and workflow starting point
 - the current blind-region network (BRNet) path in this repository is scientifically closer to the blind-spot / shifted receptive-field design of Laine et al.
+
+For neuron imaging applications, the workflow will be first using SUPPORT to denoise the raw captured video, then use the denoised video as input for the BRNet to perform background extraction. Neuron-only video can be obtained by subtracting the extracted background from the denoised video.
 
 If you use the current blind-region training and inference code in this repository, please cite both works, and give particular attention to the NVIDIA blind-spot denoising paper for the BRNet-related parts.
 
