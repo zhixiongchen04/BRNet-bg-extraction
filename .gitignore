@@ -1,6 +1,36 @@
-# cache files
+# Python cache / build artifacts
+__pycache__/
 *.pyc
 *.pyo
-.vscode
+*.pyd
 *.tmp
+.ipynb_checkpoints/
 
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Local Codex / shell / cluster artifacts
+.codex
+nohup.out
+scc_log/
+
+# Generated experiment outputs
+results/
+
+# Local datasets and analysis inputs that should not be pushed by default
+data/*.tif
+data/*.png
+data/*.db
+data/neuron/
+data/test/
+data/test_22_2/
+data/test_22_2_100/
+data/formal_data/
+data/first_frames/
+data/aug_giggle/
+data/2p_2/
+traces.xlsx
+traces_and_bg.xlsx

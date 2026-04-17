@@ -1,215 +1,178 @@
-<h2><a href="https://github.com/NICALab/SUPPORT/blob/main/Beginner_guide.md"> 𝐅𝐨𝐫 𝐭𝐡𝐨𝐬𝐞 𝐰𝐡𝐨 𝐚𝐫𝐞 𝐧𝐞𝐰 𝐭𝐨 𝐏𝐲𝐭𝐡𝐨𝐧, 𝐩𝐥𝐞𝐚𝐬𝐞 𝐜𝐡𝐞𝐜𝐤 𝐭𝐡𝐞 𝐬𝐭𝐞𝐩-𝐛𝐲-𝐬𝐭𝐞𝐩 𝐢𝐧𝐬𝐭𝐫𝐮𝐜𝐭𝐢𝐨𝐧𝐬. 𝐂𝐥𝐢𝐜𝐤 𝐡𝐞𝐫𝐞.</a></h2>
+# SUPPORT_modified
 
-#### We welcome discussions and collaborations! Try SUPPORT on your data, or contact us if you encounter any problems!
-#### Not just voltage imaging data, SUPPORT can be used in any functional, volumetric, and timelapse data!
-#### No additional data required, only noisy data itself is just used!
+`SUPPORT_modified` is a research-oriented repository for self-supervised denoising and background-estimation experiments on neural imaging data. This codebase started from the original [SUPPORT](https://github.com/NICALab/SUPPORT) repository, but the current blind-region branch-only model in this repo is much more directly inspired by NVIDIA's blind-spot denoising work, especially *High-Quality Self-Supervised Deep Image Denoising*.
 
----
+In other words:
 
-<p align="center">
-<img src="https://github.com/NICALab/SUPPORT/blob/main/logo-1.png" width="120" alt="SUPPORT Logo">
-</p>
+- the original SUPPORT repository remains the code and workflow starting point
+- the current blind-region network (BRNet) path in this repository is scientifically closer to the blind-spot / shifted receptive-field design of Laine et al.
 
-<h3 align="center">SUPPORT, a self-supervised denoising method for voltage imaging data.</h3>
+If you use the current blind-region training and inference code in this repository, please cite both works, and give particular attention to the NVIDIA blind-spot denoising paper for the BRNet-related parts.
 
-<p align="center">
-<img alt="GitHub" src="https://img.shields.io/github/license/NICALab/SUPPORT">
-<img alt="GitHub repo size" src="https://img.shields.io/github/repo-size/NICALab/SUPPORT">
-<img alt="GitHub issues" src="https://img.shields.io/github/issues/NICALab/SUPPORT">
-<img alt="GitHub Repo stars" src="https://img.shields.io/github/stars/NICALab/SUPPORT?style=social">
-</p>
+## Scientific Lineage
 
-<p align="center">
-<a href="https://www.nature.com/articles/s41592-023-02005-8" target="_blank"><b>Paper</b></a> | 
-<a href="https://doi.org/10.5281/zenodo.8176722" target="_blank"><b>Data</b></a>
-</p>
+### Original SUPPORT
 
+This repository was originally built from the SUPPORT codebase developed by the NICA Lab team.
 
-<p align="center">
-<img src="thumbnail.png" width="80%"/>
-</p>
+- Original repository: <https://github.com/NICALab/SUPPORT>
+- Original paper: <https://www.nature.com/articles/s41592-023-02005-8>
 
-## News
-- [11/16/2023] Presented **SUPPORT** at **_SfN Neuroscience 2023_**. Thanks for your intersest, and glad to hear that you are using SUPPORT well!
-- [09/18/2023] Now **SUPPORT** has been published in **_Nature Methods_**! :smile:
+The original SUPPORT method focuses on statistically unbiased self-supervised denoising for voltage imaging and related time-lapse / volumetric imaging data.
 
+The original SUPPORT training and inference scripts are still preserved in this repository as the baseline workflow:
 
-## About SUPPORT
+- `src/train.py`
+- `src/test.py`
+- `model/SUPPORT.py`
 
-Here, we present SUPPORT (**S**tatistically **U**nbiased **P**rediction utilizing s**P**ati**O**tempo**R**al information in imaging da**T**a), **a self-supervised denoising method** for **voltage imaging data**. SUPPORT is based on the insight that a pixel value in voltage imaging data is highly dependent on its spatially neighboring pixels in the same time frame, even when its temporally adjacent frames do not provide useful information for statistical prediction. Such spatiotemporal dependency is captured and utilized to accurately denoise voltage imaging data in which the existence of the action potential in a time frame cannot be inferred by the information in other frames. We show, through simulations and experiments, that SUPPORT enables precise denoising of voltage imaging data while preserving the underlying dynamics in the scene.
+### High-Quality Self-Supervised Deep Image Denoising
 
-We also demonstrate that SUPPORT can be used for denoising **time-lapse fluorescence microscopy images** of Caenorhabditis elegans (C. elegans), in which the imaging speed is not faster than the locomotion of the worm, as well as **static volumetric images** of Penicillium and mouse embryos. SUPPORT is exceptionally compelling for denoising voltage imaging and time-lapse imaging data and is even effective for denoising **calcium imaging data**.
+The current blind-region network in this repository is more directly motivated by the blind-spot design introduced in:
 
-For more details, please see the accompanying research publication titled "[Statistically Unbiased Prediction Enables Accurate Denoising of Voltage Imaging Data](https://www.nature.com/articles/s41592-023-02005-8)".
+- Paper: *High-Quality Self-Supervised Deep Image Denoising*  
+  NVIDIA Research page: <https://research.nvidia.com/publication/2019-12_high-quality-self-supervised-deep-image-denoising>
+- Official repository: <https://github.com/NVlabs/selfsupervised-denoising>
 
-:raised_hands: If you encounter any trouble running the code or have any questions, do not hesitate to create an issue.
+That line of work is the main conceptual basis for the rotation-based multi-branch receptive-field design used here. In particular, our current blind-region code path adopts the same overall idea of:
 
-:revolving_hearts: We are ready to help you and look forward to making this tool widely used! Also, check the FAQ below to see if it answers your question!
+- rotation-based directional processing
+- shifted receptive fields that exclude a central region
+- self-supervised prediction from context rather than direct access to the center
 
+### What We Changed in This Repository
 
-## System Requirements
+Relative to the original SUPPORT code, this modified repository adds a substantially different blind-region branch-only workflow:
 
-### Hardware Requirements
+- a four-branch rotation-based blind-region model
+- default no-U-Net / branch-only training and inference
+- tunable blind-region size through a controllable offset
+- true single-frame processing in no-U-Net mode
+- an optional mask-constrained loss for neuron/background separation
+- utilities for receptive-field visualization, multi-checkpoint inference, training-log plotting, and interactive trace viewing
 
-`test_GUI` is designed to run on a standard computer without requiring a large amount of RAM. If a GPU is available, the denoising process can be accelerated.
+So while the repository still contains original SUPPORT code, the current BRNet path should be understood as a hybrid project:
 
-However, starting with the (Code) or running `train_GUI` requires a GPU with sufficient VRAM.
+- codebase origin and baseline workflow from SUPPORT
+- blind-region model design primarily inspired by Laine et al.
+- additional neuron/background constraints and utilities implemented in this repository
 
-### Software Requirements
+## Main Components
 
-This is not requirements, but details of where we have tested on:
+### Original SUPPORT baseline
 
-- Ubuntu 18.04
-- Python 3.9
-- Pytorch 1.13.0
-- CUDA 11.7
+- Model: `model/SUPPORT.py`
+- Training: `src/train.py`
+- Inference: `src/test.py`
 
-## Installation
+### Blind-region / BRNet workflow
 
-The installation time could vary depending on your network speed, but in general, it takes less than 20 minutes.
+- Model: `model/SUPPORT_blind_region.py`
+- Training: `src/train_blind_region.py`
+- Inference: `src/test_blind_region_overlap.py`
 
-#### 1. Clone the repository
+### Added utilities
+
+- Multi-checkpoint inference for original SUPPORT:
+  `scripts/infer_patch_different_epochs.py`
+- Training-log plotting:
+  `scripts/plot_training_losses.py`
+- Trace viewer generation:
+  `scripts/generate_trace_viewer.py`
+- Receptive-field notebook generation:
+  `scripts/generate_nvlabs_blindspot_notebook.py`
+- Receptive-field notebooks:
+  `bsnet_receptive_field_demo.ipynb`
+  `nvlabs_shift_blindspot_receptive_field_demo.ipynb`
+
+## Environment
+
+All commands below assume you are using a Python environment that includes the dependencies required by this repository, such as:
+
+- `torch`
+- `numpy`
+- `scipy`
+- `scikit-image`
+- `tqdm`
+- `zarr`
+
+Example:
+
+```bash
+conda activate env
 ```
-git clone https://github.com/NICALab/SUPPORT.git
-```
 
-#### 2. Navigate into the cloned folder
-```
-cd ./SUPPORT
-```
-
-#### 3. Create the conda environment
-```
-conda env create -f env.yml
-```
-
-(tip) If the conda stuck at `Solving environment: |`, try removing 
-
-```
-channels:
-  - conda-forge
- ```
- 
-from env.yml and type `conda config --remove channels conda-forge`, and do this step.
-
-#### 4. Activate the conda environment
-```
-conda activate SUPPORT
-```
-
-#### 5. Install Pytorch with **the version compatible with your OS and platform** from https://pytorch.org/get-started/locally/
-```
-conda install pytorch torchvision torchaudio pytorch-cuda=11.7 -c pytorch -c nvidia
-```
-
-## Getting Started (GUI)
-**1. Denoise the data with pretrained networks**
-```
-python -m src.GUI.test_GUI
-```
-As the network is trained on different dataset of denoising,
-for optimal performance, one might have to train the network.
-
-For denoising data with a size of (128, 128, 1200), it took about 30 seconds with one RTX 2080 Ti GPU.
-
-**2. Train the network**
-```
-python -m src.GUI.train_GUI
-```
-Choose the folder that contains training data, and then select the blind spot size. After training is done, you can browse the newly trained model and use it in train_GUI.
-
-Representative frame is visualized and updated as training progresses.
-
-Only supports training on GPU, and currently it requires more than 6.5GB of GPU memory.
+GPU is strongly recommended for training and full-stack inference. In this modified codebase, the blind-region workflow typically uses `cuda:1` when CUDA is available.
 
 ## Getting Started (code)
-This repository now contains both the original SUPPORT workflow and several additional utilities developed in this fork:
 
-- the original SUPPORT training / inference pipeline
-- a rotation-based four-branch blind-region model in `model/SUPPORT_blind_region.py`
-- a default no-U-Net / branch-only training mode for the blind-region model
-- optional STD-mask-constrained training loss based on `STD frame -> spatial band-pass -> find maxima -> circular ROI mask`
-- blind-region inference on either a single TIFF file or a folder of TIFFs
-- utilities for running inference across multiple saved checkpoints
-- utilities for receptive-field visualization, training-log plotting, and trace-viewer generation
+### 1. Train the original SUPPORT baseline
 
-### 1. Train the original SUPPORT model
-
-```
-python -m src.train --exp_name mytest --noisy_data ./data/sample_data.tif --n_epochs 11 --checkpoint_interval 10 --input_frames 11
+```bash
+python -m src.train \
+  --exp_name mytest \
+  --noisy_data ./data/sample_data.tif \
+  --n_epochs 11 \
+  --checkpoint_interval 10 \
+  --input_frames 11
 ```
 
-This trains the original spatiotemporal SUPPORT model. Trained checkpoints are saved under:
+Outputs:
 
+- checkpoints: `results/saved_models/<exp_name>/model_X.pth`
+- per-batch loss CSV: `results/logs/<exp_name>_batch_losses.csv`
+
+For all options:
+
+```bash
+python -m src.train --help
 ```
-results/saved_models/<exp_name>/
+
+### 2. Run inference with the original SUPPORT baseline
+
+```bash
+python -m src.test
+```
+
+`src/test.py` is less parameterized than the newer blind-region inference script, so for custom runs you may want to edit its internal paths directly.
+
+### 3. Train the no-U-Net four-branch blind-region network
+
+The current BRNet workflow uses:
+
+- four-direction rotation-based blind-region processing
+- no U-Net branch by default
+- true single-frame temporal windows in branch-only mode
+
+Blind-region size is controlled by:
+
+```text
+blind_region_size = 2 * blind_region_offset + 1
 ```
 
 For example:
 
-```
-results/saved_models/mytest/model_10.pth
-```
+- `blind_region_offset=5` gives an `11 x 11` blind region
 
-Batch-wise loss logging is also written to:
+### 4. Train BRNet with the current default mask-constrained loss
 
-```
-results/logs/<exp_name>_batch_losses.csv
-```
+The current default blind-region loss is designed to separate neuron and background behavior:
 
-For all available options:
+- neuron-region loss: reconstruction loss on neuron pixels
+- background-region loss: residual penalty encouraging `(output - input) = 0` in background pixels
 
-```
-python -m src.train --help
-```
+The neuron/background mask is generated automatically from each training stack using:
 
-### 2. Run inference with the original SUPPORT model
+1. stack standard-deviation frame
+2. spatial band-pass filtering
+3. ImageJ-like `Find Maxima`-style detection
+4. circular ROIs around detected maxima
+5. a binary neuron/background mask
 
-```
-python -m src.test
-```
+Recommended command:
 
-Edit `src/test.py` to change the model path, data path, and output path for your own use case.
-
-### 3. Train the blind-region SUPPORT variant
-
-The blind-region model is implemented in:
-
-```
-model/SUPPORT_blind_region.py
-```
-
-Main properties of this variant:
-
-- it uses a four-direction rotation-based blind-region branch
-- `blind_region_offset` controls the blind-region size
-- blind-region size is `2 * offset + 1`
-- by default, the surrounding-frame U-Net branch is disabled, so the model runs as a true single-frame / branch-only model
-
-Training entry point:
-
-```
-src/train_blind_region.py
-```
-
-### 4. Train the no-U-Net four-branch blind-region model with the current default mask-constrained loss
-
-The current default training loss in `src/train_blind_region.py` is:
-
-- neuron-region reconstruction loss: same L1 / L2 objective as before
-- background-region residual constraint: the residual `(output - input)` is driven to zero in background pixels
-
-The neuron/background mask is generated automatically from each training stack by:
-
-1. computing the stack standard-deviation frame
-2. applying a spatial band-pass filter
-3. running an ImageJ-like `Find Maxima` step
-4. drawing circular ROIs around detected maxima
-
-Default command:
-
-```
-/home/zhixiong/miniconda3/envs/env/bin/python src/train_blind_region.py \
+```bash
+python src/train_blind_region.py \
   --train-data results/stack_fov_overlap/22_4/4_6.tif \
   --save-subdir masked_bg_constraint \
   --exp-name mytest \
@@ -224,30 +187,29 @@ Default command:
   --bg-residual-weight 1
 ```
 
-Outputs are saved to:
+Outputs:
 
-```
-results/<save_subdir>/<exp_name>/
-```
+- checkpoints:
+  `results/masked_bg_constraint/mytest/model_X.pth`
+- optimizer states:
+  `results/masked_bg_constraint/mytest/optimizer_X.pth`
+- mask debug files:
+  `results/masked_bg_constraint/mytest/mask_debug/`
 
-For the above command:
+Mask debug outputs include:
 
-```
-results/masked_bg_constraint/mytest/
-```
+- `*_std_frame.tif`
+- `*_std_bandpass.tif`
+- `*_maxima.tif`
+- `*_maxima_coords.npy`
+- `*_neuron_mask.tif`
 
-The generated mask debugging files are also saved there:
+### 5. Train BRNet without the mask-constrained loss
 
-```
-results/masked_bg_constraint/mytest/mask_debug/
-```
+If you want to disable the mask-constrained loss and go back to the plain full-frame reconstruction objective:
 
-### 5. Train the same blind-region model without the mask-constrained loss
-
-If you want to disable the mask-based loss and go back to the plain full-frame reconstruction loss, use:
-
-```
-/home/zhixiong/miniconda3/envs/env/bin/python src/train_blind_region.py \
+```bash
+python src/train_blind_region.py \
   --train-data results/stack_fov_overlap/22_4/4_6.tif \
   --save-subdir no_mask_constraint \
   --exp-name mytest \
@@ -258,24 +220,18 @@ If you want to disable the mask-based loss and go back to the plain full-frame r
   --no-std-mask-loss
 ```
 
-### 6. Run inference with the blind-region model
+When `--no-std-mask-loss` is used:
 
-Inference entry point:
+- neuron/background masks are not used in the loss
+- background residual loss is disabled
+- band-pass / maxima / ROI parameters become irrelevant for that run
 
-```
-src/test_blind_region_overlap.py
-```
+### 6. Run inference with BRNet
 
-This script supports:
+The blind-region inference script:
 
-- a single TIFF file
-- a directory of TIFF files
-- automatic checkpoint architecture inference from the saved `state_dict`
-
-Example: run inference with the final masked-loss checkpoint on the same stack used for training:
-
-```
-/home/zhixiong/miniconda3/envs/env/bin/python src/test_blind_region_overlap.py \
+```bash
+python src/test_blind_region_overlap.py \
   --model-file results/masked_bg_constraint/mytest/model_10.pth \
   --test-dir results/stack_fov_overlap/22_4/4_6.tif \
   --output-dir results/masked_bg_constraint \
@@ -283,19 +239,29 @@ Example: run inference with the final masked-loss checkpoint on the same stack u
   --device cuda:1
 ```
 
-This will write:
+Features of this inference path:
 
-```
+- accepts either a single TIFF file or a folder of TIFF files
+- auto-infers most architecture settings from the checkpoint
+- keeps branch-only no-U-Net inference in true single-frame mode
+
+Example output:
+
+```text
 results/masked_bg_constraint/post_denoised_4_6.tif
 ```
 
-### 7. Run inference for multiple blind-region checkpoints
+Important note:
 
-If you want to run all saved blind-region checkpoints in a folder, you may loop through them as follows:
+- `blind_region_offset` is not stored inside the checkpoint, so the same offset used in training must be passed again at inference time.
 
-```
+### 7. Run inference for every blind-region checkpoint in one folder
+
+Example shell loop:
+
+```bash
 for epoch in $(seq 0 10); do
-  /home/zhixiong/miniconda3/envs/env/bin/python src/test_blind_region_overlap.py \
+  python src/test_blind_region_overlap.py \
     --model-file results/masked_bg_constraint/mytest/model_${epoch}.pth \
     --test-dir results/stack_fov_overlap/22_4/4_6.tif \
     --output-dir results/masked_bg_constraint \
@@ -308,16 +274,10 @@ done
 
 ### 8. Run inference across multiple original SUPPORT checkpoints
 
-For the original SUPPORT model, the helper script below runs one patch / stack through checkpoints from multiple epochs and saves one output per epoch:
+Helper script:
 
-```
-scripts/infer_patch_different_epochs.py
-```
-
-Example:
-
-```
-/home/zhixiong/miniconda3/envs/env/bin/python scripts/infer_patch_different_epochs.py \
+```bash
+python scripts/infer_patch_different_epochs.py \
   --patch-file data/neuron/22_4_overlap/4_6.tif \
   --checkpoint-dir results/saved_models_22_4_overlap/mytest \
   --output-dir results/different_epochs \
@@ -326,53 +286,59 @@ Example:
   --epoch-step 10
 ```
 
-### 9. Additional utilities added in this fork
+### 9. Receptive-field visualization
 
-**Receptive-field visualization**
+This repository includes notebooks and helpers for inspecting receptive fields and blind-region size:
 
+- `bsnet_receptive_field_demo.ipynb`
 - `nvlabs_shift_blindspot_receptive_field_demo.ipynb`
 - `scripts/generate_nvlabs_blindspot_notebook.py`
 
-These files visualize a rotation-based blind-region / blind-spot receptive field with tunable offset.
+These were added to make the blind-spot / blind-region behavior easier to verify visually.
 
-**Training-log plotting**
+### 10. Training-log plotting
+
+Helper script:
 
 - `scripts/plot_training_losses.py`
 
-This script parses training logs and saves separate loss figures.
+This script can parse training logs and save separate loss figures.
 
-**Interactive trace viewer**
+### 11. Interactive trace viewers
 
-- `scripts/generate_trace_viewer.py`
-- `traces_viewer.html`
-- `traces_and_bg_viewer.html`
+This repository also includes an HTML trace-viewer workflow:
 
-These files generate linked HTML trace viewers for neuron and background traces stored in Excel files.
+- generator: `scripts/generate_trace_viewer.py`
+- viewers:
+  `traces_viewer.html`
+  `traces_and_bg_viewer.html`
 
-### 10. Notes
+Features:
 
-- The blind-region branch-only model uses true single-frame training / inference when `--use-unet-branch` is not provided.
-- `blind_region_offset=5` corresponds to an `11 x 11` blind region.
-- `src/test_blind_region_overlap.py` requires the correct `--blind-region-offset` because that value is not stored in the checkpoint.
-- If CUDA is available, the blind-region scripts default to `cuda:1`.
+- vertically stacked trace plots
+- linked hover cursor across traces
+- synchronized frame-number display
+- separate neuron-trace and background-trace panels
 
+## Notes on the Current BRNet Workflow
 
+- The current default BRNet path is no-U-Net / branch-only.
+- In branch-only mode, training and inference operate in true single-frame temporal mode.
+- The current `src/train_blind_region.py` no longer uses TV regularization.
+- The current default BRNet workflow emphasizes neuron/background separation through the mask-constrained loss.
+- The current mask-generation logic is inspired by an ImageJ-style workflow, but it is implemented in Python inside this repository.
 
+## Acknowledgment and Citation
 
+This repository owes its codebase origin, baseline denoising workflow, and part of its engineering structure to the original SUPPORT project. We thank the original SUPPORT authors for making that work available.
 
+At the same time, the current blind-region branch-only model in this repository is much more directly indebted to the blind-spot denoising framework introduced by Laine et al. We especially acknowledge *High-Quality Self-Supervised Deep Image Denoising* as the main scientific reference for the present BRNet design direction.
 
-## Data availability
-Dataset for Voltage imaging of paQuasAr6a, Voltron2, zArchon, SomArchon, volumetric structured imaging of mouse embryo and *penicillium*, and calcium imaging of larval zebrafish can be downloaded from [Zenodo](https://zenodo.org/record/8176722).
+If you use this repository, we recommend citing both papers. For the current blind-region / BRNet code path, the NVIDIA blind-spot denoising paper should be cited prominently alongside the original SUPPORT paper.
 
-## Contributors
-We are happy to help with any questions or requests.
-Please contact to following authors to get in touch!
-* Minho Eom (djaalsgh159@kaist.ac.kr)
-* Seungjae Han (jay0118@kaist.ac.kr)
+### Cite the original SUPPORT paper
 
-## Citation
-Eom, M. et al. [Statistically unbiased prediction enables accurate denoising of voltage imaging data.](https://www.nature.com/articles/s41592-023-02005-8) *Nature Methods* (2023).
-```
+```bibtex
 @article{eom2023statistically,
   title={Statistically unbiased prediction enables accurate denoising of voltage imaging data},
   author={Eom, Minho and Han, Seungjae and Park, Pojeong and Kim, Gyuri and Cho, Eun-Seo and Sim, Jueun and Lee, Kang-Han and Kim, Seonghoon and Tian, He and B{\"o}hm, Urs L and others},
@@ -383,52 +349,14 @@ Eom, M. et al. [Statistically unbiased prediction enables accurate denoising of 
 }
 ```
 
-## FAQ
-**- General**
+### Cite High-Quality Self-Supervised Deep Image Denoising
 
-**Q:** Which format your program/code accept?
-
-**A:** Currently we accept tiff formats.
-
-**- Running with code**
-
-**Q:** Do I need to normalize the data for training and/or testing?
-
-**A:** No you don't have to. Our code will do normalization automatically.
-
-**Q:** Do I need to pad the data?
-
-**A:** You don't have to. The output will have the same dimension as the input data in x and y dimensions. However, as we are using past and future *N* frames to obtain the denoised current frame, the first and final *N* frames of the final output are not obtained and discarded.
-
-**Q:** Is it okay to train one model for several tiff stacks, and how can I do it?
-
-**A:** Rather than training different models for "similar" recordings, we may train one SUPPORT model to process them once. There is a `is_folder` option to read all tiff stacks in the directory. For example, you may change like this. 
+```bibtex
+@inproceedings{laine2019high,
+  title={High-Quality Self-Supervised Deep Image Denoising},
+  author={Laine, Samuli and Karras, Tero and Lehtinen, Jaakko and Aila, Timo},
+  booktitle={Advances in Neural Information Processing Systems},
+  volume={32},
+  year={2019}
+}
 ```
-python -m src.train --exp_name mytest --noisy_data ./data/sample_data.tif
---> python -m src.train --exp_name mytest --noisy_data ./data/sample_dataset --is_folder
-```
-
-**Q:** SUPPORT does not denoise my data effectively. Could you offer any suggestions or help?
-
-**A:** To provide you with the best suggestions tailored to your data, we would appreciate it if you coud provide the following information in your email (It will make us faster to understand the situation and think solutions).
-
-```
-Imaging modality
-Name of (calcium/voltage) indicator
-Frame rate
-GPU&Training time (if you already trained on your own.)
-
-Demo data so that we can take a look (if Possible)
-```
-
-**- About GUI**
-
-**Q:** I have a suggestion of UI/function/etc. for train/test GUI. or I found bugs/exceptions/errors. What should I do?
-
-**A:** Make an issue so that we can handle it. If you are familiar with Pytorch and PyQt, a pull request would be fine!
-
-## Star History
-
-If you find our method useful or interesting, please give us star! 🌟
-
-[![Star History Chart](https://api.star-history.com/svg?repos=NICALab/SUPPORT&type=Date)](https://star-history.com/#NICALab/SUPPORT&Date)
