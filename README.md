@@ -1,344 +1,241 @@
-#   Self-supervised denoising + background extraction framework
+# Self-Supervised Denoising + Background Extraction
 
-`BRNet-bg-extraction` is a research-oriented repository for self-supervised denoising and background-estimation experiments on neural imaging data. This codebase started from the original [SUPPORT](https://github.com/NICALab/SUPPORT) repository, but the current blind-region branch-only model in this repo is much more directly inspired by NVIDIA's blind-spot denoising work, especially *High-Quality Self-Supervised Deep Image Denoising*.
+`BRNet-bg-extraction` is a research-oriented fork of the original SUPPORT codebase for self-supervised denoising and background-estimation experiments on neural imaging data. It keeps the original SUPPORT baseline, but the current blind-region path has moved to a four-rotation shifted U-Net implementation inspired by Laine et al., *High-Quality Self-Supervised Deep Image Denoising*.
 
-In other words:
+For neuron imaging applications, the intended workflow is to first use SUPPORT to denoise the raw captured video, then use the denoised video as input for BRNet background extraction. Neuron-only video can be obtained by subtracting the extracted background from the denoised video.
 
-- the original SUPPORT repository remains the code and workflow starting point
-- the current blind-region network (BRNet) path in this repository is scientifically closer to the blind-spot / shifted receptive-field design of Laine et al.
-
-For neuron imaging applications, the workflow will be first using SUPPORT to denoise the raw captured video, then use the denoised video as input for the BRNet to perform background extraction. Neuron-only video can be obtained by subtracting the extracted background from the denoised video.
-
-If you use the current blind-region training and inference code in this repository, please cite both works, and give particular attention to the NVIDIA blind-spot denoising paper for the BRNet-related parts.
+If you use the original SUPPORT baseline, cite the SUPPORT paper. If you use the rotated-shift blind-region model, cite both SUPPORT and the NVIDIA blind-spot denoising paper.
 
 ## Scientific Lineage
 
 ### Original SUPPORT
 
-This repository was originally built from the SUPPORT codebase developed by the NICA Lab team.
-
 - Original repository: <https://github.com/NICALab/SUPPORT>
 - Original paper: <https://www.nature.com/articles/s41592-023-02005-8>
 
-The original SUPPORT method focuses on statistically unbiased self-supervised denoising for voltage imaging and related time-lapse / volumetric imaging data.
+The baseline SUPPORT workflow remains in this repository:
 
-The original SUPPORT training and inference scripts are still preserved in this repository as the baseline workflow:
+- model: `model/SUPPORT.py`
+- training: `src/train.py`
+- inference: `src/test.py`
 
-- `src/train.py`
-- `src/test.py`
-- `model/SUPPORT.py`
+### NVIDIA Blind-Spot Denoising
 
-### High-Quality Self-Supervised Deep Image Denoising
-
-The current blind-region network in this repository is more directly motivated by the blind-spot design introduced in:
-
-- Paper: *High-Quality Self-Supervised Deep Image Denoising*  
-  NVIDIA Research page: <https://research.nvidia.com/publication/2019-12_high-quality-self-supervised-deep-image-denoising>
+- Paper: *High-Quality Self-Supervised Deep Image Denoising*
+- Research page: <https://research.nvidia.com/publication/2019-12_high-quality-self-supervised-deep-image-denoising>
 - Official repository: <https://github.com/NVlabs/selfsupervised-denoising>
 
-That line of work is the main conceptual basis for the rotation-based multi-branch receptive-field design used here. In particular, our current blind-region code path adopts the same overall idea of:
+The current BRNet-style workflow uses the same broad idea of rotation-based directional processing and shifted receptive fields so each output pixel is predicted from surrounding context instead of the center pixel itself.
 
-- rotation-based directional processing
-- shifted receptive fields that exclude a central region
-- self-supervised prediction from context rather than direct access to the center
+## Current Components
 
-### What We Changed in This Repository
+### Original SUPPORT Baseline
 
-Relative to the original SUPPORT code, this modified repository adds a substantially different blind-region branch-only workflow:
+- `model/SUPPORT.py`
+- `src/train.py`
+- `src/test.py`
+- `scripts/infer_patch_different_epochs.py`
 
-- a four-branch rotation-based blind-region model
-- default no-U-Net / branch-only training and inference
-- tunable blind-region size through a controllable offset
-- true single-frame processing in no-U-Net mode
-- an optional mask-constrained loss for neuron/background separation
-- utilities for receptive-field visualization, multi-checkpoint inference, training-log plotting, and interactive trace viewing
+The baseline training defaults were adjusted for recent experiments:
 
-So while the repository still contains original SUPPORT code, the current BRNet path should be understood as a hybrid project:
+- patch size: `[7, 128, 128]`
+- patch interval: `[1, 32, 32]`
+- blind-spot size: `[1, 1]`
+- U-Net channels: `[96, 192, 384, 768, 1536]`
+- checkpoints are written under `results/saved_models/lr_<learning-rate>/`
 
-- codebase origin and baseline workflow from SUPPORT
-- blind-region model design primarily inspired by Laine et al.
-- additional neuron/background constraints and utilities implemented in this repository
+### Rotated-Shift Blind-Region U-Net
 
-## Main Components
+- model: `model/rotated_shift_unet.py`
+- training: `src/train_rotated_shift_unet.py`
+- inference: `src/test_rotated_shift_unet.py`
+- contract checks: `scripts/verify_rotated_shift_unet.py`
+- convenience launcher: `scripts/train_rotated_shift_unet_10_epochs.sh`
+- cluster launcher: `train_rotated_shift_unet_10_epochs.qsub`
+- receptive-field notebook: `rotated_shift_unet_receptive_field.ipynb`
 
-### Original SUPPORT baseline
+The older `model/SUPPORT_blind_region.py` and `src/train_blind_region.py` implementation has been removed. Use the rotated-shift U-Net path for current blind-region experiments. `src/test_blind_region_overlap.py` belongs to the removed path and is retained only as historical context, not as a maintained inference entrypoint.
 
-- Model: `model/SUPPORT.py`
-- Training: `src/train.py`
-- Inference: `src/test.py`
+### Utilities
 
-### Blind-region / BRNet workflow
-
-- Model: `model/SUPPORT_blind_region.py`
-- Training: `src/train_blind_region.py`
-- Inference: `src/test_blind_region_overlap.py`
-
-### Added utilities
-
-- Multi-checkpoint inference for original SUPPORT:
-  `scripts/infer_patch_different_epochs.py`
-- Training-log plotting:
-  `scripts/plot_training_losses.py`
-- Trace viewer generation:
-  `scripts/generate_trace_viewer.py`
-- Receptive-field notebook generation:
-  `scripts/generate_nvlabs_blindspot_notebook.py`
-- Receptive-field notebooks:
-  `bsnet_receptive_field_demo.ipynb`
-  `nvlabs_shift_blindspot_receptive_field_demo.ipynb`
+- multi-checkpoint inference: `scripts/infer_patch_different_epochs.py`
+- training-log plotting: `scripts/plot_training_losses.py`
+- trace viewer generation: `scripts/generate_trace_viewer.py`
+- patch stitching: `scripts/stitch.py`
+- receptive-field notebook generation: `scripts/generate_nvlabs_blindspot_notebook.py`
+- receptive-field notebooks: `nvlabs_shift_blindspot_receptive_field_demo.ipynb`, `rotated_shift_unet_receptive_field.ipynb`
 
 ## Environment
 
-All commands below assume you are using a Python environment that includes the dependencies required by this repository, such as:
+Use a Python environment with the scientific and PyTorch dependencies required by the scripts:
 
 - `torch`
 - `numpy`
 - `scipy`
 - `scikit-image`
+- `tifffile`
 - `tqdm`
 - `zarr`
+- `tensorboard`
+- `matplotlib`
 
 Example:
 
 ```bash
-conda activate env
+conda create -n brnet python=3.11
+conda activate brnet
+pip install torch numpy scipy scikit-image tifffile tqdm zarr tensorboard matplotlib
 ```
 
-GPU is strongly recommended for training and full-stack inference. In this modified codebase, the blind-region workflow typically uses `cuda:1` when CUDA is available.
+Install the PyTorch build that matches your CUDA driver if you plan to train on GPU.
+The optional original SUPPORT GUI also needs `PyQt5` and `Pillow`.
 
-## Getting Started (code)
+## Original SUPPORT Workflow
 
-### 1. Train the original SUPPORT baseline
+Train:
 
 ```bash
 python -m src.train \
   --exp_name mytest \
   --noisy_data ./data/sample_data.tif \
   --n_epochs 11 \
-  --checkpoint_interval 10 \
-  --input_frames 11
+  --checkpoint_interval -1 \
+  --input_frames 7 \
+  --results_dir results
 ```
 
 Outputs:
 
-- checkpoints: `results/saved_models/<exp_name>/model_X.pth`
+- checkpoints: `results/saved_models/lr_5e-4/model_<epoch>.pth`
+- optimizer states: `results/saved_models/lr_5e-4/optimizer_<epoch>.pth`
 - per-batch loss CSV: `results/logs/<exp_name>_batch_losses.csv`
+- TensorBoard logs under the configured results directory
 
-For all options:
-
-```bash
-python -m src.train --help
-```
-
-### 2. Run inference with the original SUPPORT baseline
+Run baseline inference:
 
 ```bash
 python -m src.test
 ```
 
-`src/test.py` is less parameterized than the newer blind-region inference script, so for custom runs you may want to edit its internal paths directly.
+`src/test.py` still uses internal path variables near the bottom of the file, so edit those paths before running custom inference.
 
-### 3. Train the no-U-Net four-branch blind-region network
+## Rotated-Shift U-Net Workflow
 
-The current BRNet workflow uses:
+### Model Behavior
 
-- four-direction rotation-based blind-region processing
-- no U-Net branch by default
-- true single-frame temporal windows in branch-only mode
+`RotatedShiftedUNet` applies a shared shifted U-Net to four rotations of the input, shifts each directional feature map, counter-rotates the features, concatenates all four directions, and fuses them with 1x1 convolutions.
 
 Blind-region size is controlled by:
 
 ```text
 blind_region_size = 2 * blind_region_offset + 1
+final_shift_rows = blind_region_offset + 1
 ```
 
-For example:
+Examples:
 
-- `blind_region_offset=5` gives an `11 x 11` blind region
+- `--blind-region-offset 0` gives a `1 x 1` blind region
+- `--blind-region-offset 1` gives a `3 x 3` blind region
+- `--blind-region-offset 5` gives an `11 x 11` blind region
 
-### 4. Train BRNet with the current default mask-constrained loss
+Training uses a full-frame self-supervised reconstruction objective:
 
-The current default blind-region loss is designed to separate neuron and background behavior:
+- L1 reconstruction loss
+- L2 reconstruction loss
+- final loss: `0.5 * (L1 + L2)`
 
-- neuron-region loss: reconstruction loss on neuron pixels
-- background-region loss: residual penalty encouraging `(output - input) = 0` in background pixels
-
-The neuron/background mask is generated automatically from each training stack using:
-
-1. stack standard-deviation frame
-2. spatial band-pass filtering
-3. ImageJ-like `Find Maxima`-style detection
-4. circular ROIs around detected maxima
-5. a binary neuron/background mask
-
-Recommended command:
+### Verify the Model Contract
 
 ```bash
-python src/train_blind_region.py \
-  --train-data results/stack_fov_overlap/22_4/4_6.tif \
-  --save-subdir masked_bg_constraint \
-  --exp-name mytest \
-  --n-epochs 11 \
-  --depth 5 \
-  --blind-region-offset 5 \
+python scripts/verify_rotated_shift_unet.py
+```
+
+This checks output shapes, feature shapes, and the hidden blind-region response for several offsets.
+
+### Train
+
+```bash
+python -m src.train_rotated_shift_unet \
+  --noisy-data results/stack_fov_overlap/22_4/4_6.tif \
+  --results-dir results/rotated_shift_unet_10ep \
+  --exp-name offset1_3x3 \
+  --n-epochs 10 \
+  --patch-size 1 128 128 \
+  --patch-interval 1 64 64 \
+  --batch-size 16 \
+  --unet-channels 96 128 192 256 \
+  --blind-region-offset 1 \
+  --lr 5e-4 \
   --checkpoint-interval 1 \
-  --bandpass-low 3 \
-  --bandpass-high 10 \
-  --maxima-prominence 0.02 \
-  --mask-roi-radius 3 \
-  --bg-residual-weight 1
+  --checkpoint-interval-batch -1
 ```
 
 Outputs:
 
-- checkpoints:
-  `results/masked_bg_constraint/mytest/model_X.pth`
-- optimizer states:
-  `results/masked_bg_constraint/mytest/optimizer_X.pth`
-- mask debug files:
-  `results/masked_bg_constraint/mytest/mask_debug/`
+- checkpoints: `results/rotated_shift_unet_10ep/offset1_3x3/model_<epoch>.pth`
+- optimizer states: `results/rotated_shift_unet_10ep/offset1_3x3/optimizer_<epoch>.pth`
+- per-batch loss CSV: `results/rotated_shift_unet_10ep/logs/offset1_3x3_batch_losses.csv`
+- TensorBoard logs: `results/rotated_shift_unet_10ep/tsboard/offset1_3x3/`
 
-Mask debug outputs include:
-
-- `*_std_frame.tif`
-- `*_std_bandpass.tif`
-- `*_maxima.tif`
-- `*_maxima_coords.npy`
-- `*_neuron_mask.tif`
-
-### 5. Train BRNet without the mask-constrained loss
-
-If you want to disable the mask-constrained loss and go back to the plain full-frame reconstruction objective:
+The helper script runs the same 10-epoch configuration:
 
 ```bash
-python src/train_blind_region.py \
-  --train-data results/stack_fov_overlap/22_4/4_6.tif \
-  --save-subdir no_mask_constraint \
-  --exp-name mytest \
-  --n-epochs 11 \
-  --depth 5 \
-  --blind-region-offset 5 \
-  --checkpoint-interval 1 \
-  --no-std-mask-loss
+./scripts/train_rotated_shift_unet_10_epochs.sh
 ```
 
-When `--no-std-mask-loss` is used:
+The helper script can be configured with environment variables: `TRAIN_DATA`, `RESULTS_DIR`, `EXP_NAME`, `BLIND_REGION_OFFSET`, `N_CPU`, and `DEVICE_CPU_FLAG`.
+The documented command disables per-batch checkpoints with `--checkpoint-interval-batch -1`; leaving the default value saves batch checkpoints every 10000 batches, including batch 0.
 
-- neuron/background masks are not used in the loss
-- background residual loss is disabled
-- band-pass / maxima / ROI parameters become irrelevant for that run
-
-### 6. Run inference with BRNet
-
-The blind-region inference script:
+The qsub launcher mirrors this setup for the cluster:
 
 ```bash
-python src/test_blind_region_overlap.py \
-  --model-file results/masked_bg_constraint/mytest/model_10.pth \
+qsub train_rotated_shift_unet_10_epochs.qsub
+```
+
+### Inference
+
+```bash
+python -m src.test_rotated_shift_unet \
+  --model-file results/rotated_shift_unet_10ep/offset1_3x3/model_9.pth \
   --test-dir results/stack_fov_overlap/22_4/4_6.tif \
-  --output-dir results/masked_bg_constraint \
-  --blind-region-offset 5 \
-  --device cuda:1
+  --output-dir results/rotated_shift_unet_10ep/inference \
+  --patch-size 1 128 128 \
+  --patch-interval 1 64 64 \
+  --blind-region-offset 1 \
+  --device cuda:0
 ```
 
-Features of this inference path:
-
-- accepts either a single TIFF file or a folder of TIFF files
-- auto-infers most architecture settings from the checkpoint
-- keeps branch-only no-U-Net inference in true single-frame mode
+The inference script accepts either one TIFF file or a directory of TIFF files. It infers input channels, output channels, and U-Net channel sizes from the checkpoint when possible, but the blind-region offset is not stored in the checkpoint, so pass the same `--blind-region-offset` used during training.
 
 Example output:
 
 ```text
-results/masked_bg_constraint/post_denoised_4_6.tif
+results/rotated_shift_unet_10ep/inference/post_denoised_4_6.tif
 ```
 
-Important note:
+## Trace Viewer
 
-- `blind_region_offset` is not stored inside the checkpoint, so the same offset used in training must be passed again at inference time.
-
-### 7. Run inference for every blind-region checkpoint in one folder
-
-Example shell loop:
+Generate an interactive HTML trace viewer:
 
 ```bash
-for epoch in $(seq 0 10); do
-  python src/test_blind_region_overlap.py \
-    --model-file results/masked_bg_constraint/mytest/model_${epoch}.pth \
-    --test-dir results/stack_fov_overlap/22_4/4_6.tif \
-    --output-dir results/masked_bg_constraint \
-    --blind-region-offset 5 \
-    --device cuda:1
-  mv results/masked_bg_constraint/post_denoised_4_6.tif \
-     results/masked_bg_constraint/post_denoised_4_6_epoch_${epoch}.tif
-done
+python scripts/generate_trace_viewer.py --input traces.xlsx
 ```
 
-### 8. Run inference across multiple original SUPPORT checkpoints
+By default this writes `traces_viewer.html`. The viewer renders each trace with its own y-axis range and synchronized hover markers across panels.
 
-Helper script:
+## Patch Stitching
 
-```bash
-python scripts/infer_patch_different_epochs.py \
-  --patch-file data/neuron/22_4_overlap/4_6.tif \
-  --checkpoint-dir results/saved_models_22_4_overlap/mytest \
-  --output-dir results/different_epochs \
-  --epoch-start 0 \
-  --epoch-end 100 \
-  --epoch-step 10
-```
+`scripts/stitch.py` stitches overlap-cropped FOV tiles. Its current defaults read tiles from `results/stack_fov_overlap/22_4_official/` and write `results/stack_fov_overlap/22_4_stitched_official.tif`.
 
-### 9. Receptive-field visualization
+## Data and Outputs
 
-This repository includes notebooks and helpers for inspecting receptive fields and blind-region size:
-
-- `bsnet_receptive_field_demo.ipynb`
-- `nvlabs_shift_blindspot_receptive_field_demo.ipynb`
-- `scripts/generate_nvlabs_blindspot_notebook.py`
-
-These were added to make the blind-spot / blind-region behavior easier to verify visually.
-
-### 10. Training-log plotting
-
-Helper script:
-
-- `scripts/plot_training_losses.py`
-
-This script can parse training logs and save separate loss figures.
-
-### 11. Interactive trace viewers
-
-This repository also includes an HTML trace-viewer workflow:
-
-- generator: `scripts/generate_trace_viewer.py`
-- viewers:
-  `traces_viewer.html`
-  `traces_and_bg_viewer.html`
-
-Features:
-
-- vertically stacked trace plots
-- linked hover cursor across traces
-- synchronized frame-number display
-- separate neuron-trace and background-trace panels
-
-## Notes on the Current BRNet Workflow
-
-- The current default BRNet path is no-U-Net / branch-only.
-- In branch-only mode, training and inference operate in true single-frame temporal mode.
-- The current `src/train_blind_region.py` no longer uses TV regularization.
-- The current default BRNet workflow emphasizes neuron/background separation through the mask-constrained loss.
-- The current mask-generation logic is inspired by an ImageJ-style workflow, but it is implemented in Python inside this repository.
+Large local datasets, TIFF stacks, checkpoints, and experiment outputs are intentionally ignored by Git. Keep them under paths such as `data/`, `results/`, and `result/`, and commit only source code, documentation, notebooks, and small reproducible assets.
 
 ## Acknowledgment and Citation
 
-This repository owes its codebase origin, baseline denoising workflow, and part of its engineering structure to the original SUPPORT project. We thank the original SUPPORT authors for making that work available.
+This repository owes its baseline denoising workflow and engineering structure to the original SUPPORT project. The current rotated-shift blind-region path is scientifically indebted to the blind-spot denoising framework introduced by Laine et al.
 
-At the same time, the current blind-region branch-only model in this repository is much more directly indebted to the blind-spot denoising framework introduced by Laine et al. We especially acknowledge *High-Quality Self-Supervised Deep Image Denoising* as the main scientific reference for the present BRNet design direction.
-
-If you use this repository, we recommend citing both papers. For the current blind-region / BRNet code path, the NVIDIA blind-spot denoising paper should be cited prominently alongside the original SUPPORT paper.
-
-### Cite the original SUPPORT paper
+### Cite the Original SUPPORT Paper
 
 ```bibtex
 @article{eom2023statistically,

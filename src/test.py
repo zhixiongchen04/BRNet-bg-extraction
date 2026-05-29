@@ -119,9 +119,9 @@ if __name__ == '__main__':
     #         skio.imsave(output_file, denoised_stack[(model.in_channels-1)//2:-(model.in_channels-1)//2, : , :], metadata={'axes': 'TYX'})
 
     # ######## Change it with your data ##############
-    data_file = "./data/neuron/22_4_test/4_6.tif"
-    model_file = "./results/saved_models_center_22_4/mytest/model_93.pth" # "./results/saved_models/mytest/model_0.pth"
-    output_file = "./results/4_6_test.tif"
+    data_file = "./data/neuron/22_4_center/22_4_processed.tif"
+    model_file = "./results/saved_models/saved_models_center_22_4/mytest/model_10.pth" # "./results/saved_models/mytest/model_0.pth"
+    output_file = "./results/center.tif"
     patch_size = [11, 128, 128]
     patch_interval = [1, 64, 64]
     batch_size = 16    # lower it if memory exceeds.

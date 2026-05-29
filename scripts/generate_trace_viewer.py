@@ -302,34 +302,82 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       return el;
     }
 
-    function formatNumber(value) {
-      if (Math.abs(value) >= 100) return value.toFixed(1);
-      if (Math.abs(value) >= 10) return value.toFixed(2);
-      return value.toFixed(3);
+    function formatNumber(value, step = null) {
+      if (!Number.isFinite(value)) return "--";
+
+      const absValue = Math.abs(value);
+      const absStep = Math.abs(step || value || 1);
+      if (absValue > 0 && (absValue >= 10000 || absValue < 0.001)) {
+        return value.toExponential(2);
+      }
+
+      const decimals = Math.max(0, Math.min(6, Math.ceil(-Math.log10(absStep)) + 1));
+      return value.toLocaleString(undefined, {
+        minimumFractionDigits: 0,
+        maximumFractionDigits: decimals
+      });
     }
 
-    function sharedYRange() {
-      const values = TRACE_DATA.sections.flatMap((section) =>
-        section.traces.flatMap((trace) => trace.values)
-      );
-      const min = Math.min(...values);
-      const max = Math.max(...values);
-      const range = max - min || Math.max(Math.abs(max), 1);
-      const pad = range * 0.12;
+    function niceStep(range, targetTickCount = 4) {
+      const roughStep = range / Math.max(targetTickCount - 1, 1);
+      const magnitude = Math.pow(10, Math.floor(Math.log10(roughStep)));
+      const normalized = roughStep / magnitude;
+      const niceNormalized = normalized <= 1 ? 1 : normalized <= 2 ? 2 : normalized <= 5 ? 5 : 10;
+      return niceNormalized * magnitude;
+    }
+
+    function yRangeForValues(values, targetTickCount = 4) {
+      let min = Infinity;
+      let max = -Infinity;
+      values.forEach((value) => {
+        if (!Number.isFinite(value)) return;
+        min = Math.min(min, value);
+        max = Math.max(max, value);
+      });
+
+      if (!Number.isFinite(min) || !Number.isFinite(max)) {
+        min = -1;
+        max = 1;
+      }
+
+      if (min === max) {
+        const radius = min === 0 ? 1 : Math.abs(min) * 0.25;
+        min -= radius;
+        max += radius;
+      }
+
+      const rawRange = max - min;
+      const pad = rawRange * 0.12;
+      const paddedMin = min - pad;
+      const paddedMax = max + pad;
+      const step = niceStep(paddedMax - paddedMin, targetTickCount);
+      const yMin = Math.floor(paddedMin / step) * step;
+      const yMax = Math.ceil(paddedMax / step) * step;
+      const ticks = [];
+
+      for (let tick = yMax; tick >= yMin - step / 2; tick -= step) {
+        ticks.push(Number(tick.toPrecision(12)));
+      }
+
       return {
-        yMin: min - pad,
-        yMax: max + pad
+        yMin,
+        yMax: yMax === yMin ? yMax + step : yMax,
+        ticks,
+        tickStep: step
       };
     }
 
-    function scaleForTrace(values, yMin, yMax) {
-      const safeYMin = Number.isFinite(yMin) ? yMin : -1;
-      const safeYMax = Number.isFinite(yMax) ? yMax : 1;
+    function scaleForTrace(values) {
+      const range = yRangeForValues(values);
+      const safeYMin = Number.isFinite(range.yMin) ? range.yMin : -1;
+      const safeYMax = Number.isFinite(range.yMax) ? range.yMax : 1;
       const adjustedYMax = safeYMax === safeYMin ? safeYMax + 1 : safeYMax;
 
       return {
         yMin: safeYMin,
         yMax: adjustedYMax,
+        ticks: range.ticks.length ? range.ticks : [adjustedYMax, safeYMin],
+        tickStep: range.tickStep,
         x(frameIndex) {
           if (values.length === 1) return PLOT.left + PLOT.width / 2;
           return PLOT.left + (frameIndex / (values.length - 1)) * PLOT.width;
@@ -344,11 +392,6 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       return values
         .map((value, index) => `${index === 0 ? "M" : "L"} ${scale.x(index).toFixed(2)} ${scale.y(value).toFixed(2)}`)
         .join(" ");
-    }
-
-    function tickValues(yMin, yMax, count = 4) {
-      const step = (yMax - yMin) / (count - 1);
-      return Array.from({ length: count }, (_, i) => yMax - i * step);
     }
 
     function createPanel(trace, color, stack) {
@@ -373,9 +416,9 @@ HTML_TEMPLATE = """<!DOCTYPE html>
         viewBox: `0 0 ${VIEWBOX.width} ${VIEWBOX.height}`,
         preserveAspectRatio: "none"
       });
-      const scale = scaleForTrace(trace.values, SHARED_Y_RANGE.yMin, SHARED_Y_RANGE.yMax);
+      const scale = scaleForTrace(trace.values);
 
-      tickValues(scale.yMin, scale.yMax).forEach((tick) => {
+      scale.ticks.forEach((tick) => {
         const y = scale.y(tick);
         svg.appendChild(svgEl("line", {
           x1: PLOT.left,
@@ -392,7 +435,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
           fill: "var(--muted)",
           "font-size": "12"
         });
-        label.textContent = formatNumber(tick);
+        label.textContent = formatNumber(tick, scale.tickStep);
         svg.appendChild(label);
       });
 
@@ -526,7 +569,6 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       return { stack, syncLine, charts };
     }
 
-    const SHARED_Y_RANGE = sharedYRange();
     const sectionViews = TRACE_DATA.sections.map(createSection);
     const allCharts = sectionViews.flatMap((section) => section.charts);
 
@@ -551,7 +593,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
         chart.marker.setAttribute("cx", chart.scale.x(frameIndex));
         chart.marker.setAttribute("cy", chart.scale.y(currentValue));
         chart.marker.setAttribute("display", "block");
-        chart.value.textContent = `value: ${formatNumber(currentValue)}`;
+        chart.value.textContent = `value: ${formatNumber(currentValue, chart.scale.tickStep)}`;
       });
     }
 

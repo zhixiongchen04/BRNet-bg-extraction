@@ -16,6 +16,12 @@ from model.SUPPORT import SUPPORT
 device = 'cuda:0'
 
 
+def format_lr_dir_name(lr):
+    lr_str = f"{lr:.0e}"
+    lr_str = lr_str.replace("e-0", "e-").replace("e+0", "e+")
+    return f"lr_{lr_str}"
+
+
 def initialize_batch_loss_log(csv_path):
     if os.path.exists(csv_path) and os.path.getsize(csv_path) > 0:
         return
@@ -155,10 +161,10 @@ def train(train_dataloader, model, optimizer, scaler, rng, writer, epoch, opt, b
             
         # save model, optimizer, and scaler
         if (opt.checkpoint_interval != -1) and (i % opt.checkpoint_interval_batch == 0):
-            torch.save(model.state_dict(), opt.results_dir + "/test/%s/model_%d_batch_%d.pth" % (opt.exp_name, epoch, i))
-            torch.save(optimizer.state_dict(), opt.results_dir + "/test/%s/optimizer_%d_batch_%d.pth" % (opt.exp_name, epoch, i))
+            torch.save(model.state_dict(), os.path.join(opt.checkpoint_dir, "model_%d_batch_%d.pth" % (epoch, i)))
+            torch.save(optimizer.state_dict(), os.path.join(opt.checkpoint_dir, "optimizer_%d_batch_%d.pth" % (epoch, i)))
             if opt.use_amp:
-                torch.save(scaler.state_dict(), opt.results_dir + "/test/%s/scaler_%d_batch_%d.pth" % (opt.exp_name, epoch, i))
+                torch.save(scaler.state_dict(), os.path.join(opt.checkpoint_dir, "scaler_%d_batch_%d.pth" % (epoch, i)))
 
     return loss_list, loss_list_l1, loss_list_l2
 
@@ -176,8 +182,9 @@ if __name__=="__main__":
     rng = np.random.default_rng(opt.random_seed)
 
     os.makedirs(opt.results_dir + "/images/{}".format(opt.exp_name), exist_ok=True)
-    os.makedirs(opt.results_dir + "/test/%s" % opt.exp_name, exist_ok=True)
     os.makedirs(opt.results_dir + "/logs".format(opt.exp_name), exist_ok=True)
+    opt.checkpoint_dir = os.path.join(opt.results_dir, "saved_models", format_lr_dir_name(opt.lr))
+    os.makedirs(opt.checkpoint_dir, exist_ok=True)
     logging.basicConfig(level=logging.INFO, filename=opt.results_dir + "/logs/{}.log".format(opt.exp_name),\
         filemode="a", format="%(name)s - %(levelname)s - %(message)s")
     batch_loss_csv_path = os.path.join(opt.results_dir, "logs", f"{opt.exp_name}_batch_losses.csv")
@@ -206,16 +213,17 @@ if __name__=="__main__":
         model = model.to(device)
     
     if opt.epoch != 0:
-        model.load_state_dict(torch.load(opt.results_dir + "/test/%s/model_%d.pth" % (opt.exp_name, opt.epoch-1)))
-        optimizer.load_state_dict(torch.load(opt.results_dir + "/test/%s/optimizer_%d.pth" % (opt.exp_name, opt.epoch-1)))
+        model.load_state_dict(torch.load(os.path.join(opt.checkpoint_dir, "model_%d.pth" % (opt.epoch-1))))
+        optimizer.load_state_dict(torch.load(os.path.join(opt.checkpoint_dir, "optimizer_%d.pth" % (opt.epoch-1))))
         if opt.use_amp:
-            scaler.load_state_dict(torch.load(opt.results_dir + "/test/%s/scaler_%d.pth" % (opt.exp_name, opt.epoch-1)))
+            scaler.load_state_dict(torch.load(os.path.join(opt.checkpoint_dir, "scaler_%d.pth" % (opt.epoch-1))))
         print('Loaded pre-trained model and optimizer weights of epoch {}'.format(opt.epoch-1))
 
     # ----------
     # Training & Validation
     # ----------
     print(f"Per-batch losses will be recorded at {batch_loss_csv_path}")
+    print(f"Checkpoints will be saved at {opt.checkpoint_dir}")
     for epoch in range(opt.epoch, opt.n_epochs):
         dataloader_train.dataset.precompute_indices()
         loss_list, loss_list_l1, loss_list_l2 =\
@@ -239,11 +247,10 @@ if __name__=="__main__":
                 f"loss : {loss_mean:.4f}, loss_l1 : {loss_mean_l1:.4f}, loss_l2 : {loss_mean_l2:.4f}"
             )
         
-        if (opt.checkpoint_interval != -1) and (epoch % opt.checkpoint_interval == 0):
-            torch.save(model.state_dict(), opt.results_dir + "/test/%s/model_%d.pth" % (opt.exp_name, epoch))
-            torch.save(optimizer.state_dict(), opt.results_dir + "/test/%s/optimizer_%d.pth" % (opt.exp_name, epoch))
-            if opt.use_amp:
-                torch.save(scaler.state_dict(), opt.results_dir + "/test/%s/scaler_%d.pth" % (opt.exp_name, epoch))
+        torch.save(model.state_dict(), os.path.join(opt.checkpoint_dir, "model_%d.pth" % epoch))
+        torch.save(optimizer.state_dict(), os.path.join(opt.checkpoint_dir, "optimizer_%d.pth" % epoch))
+        if opt.use_amp:
+            torch.save(scaler.state_dict(), os.path.join(opt.checkpoint_dir, "scaler_%d.pth" % epoch))
 
     #     # if (epoch % opt.sample_interval == 0):
     #     #     skio.imsave(opt.results_dir + "/images/%s/denoised_%d.pth" % (opt.exp_name, epoch), )
@@ -415,3 +422,7 @@ if __name__=="__main__":
 #     # 4. Update Counters
 #     folder_iter += opt.n_epochs
 #     iter_all += 1
+
+
+####
+# python -m src.train --exp_name 500us_11ep --noisy_data data/comb/test3_comb_dffhiprun5.tif --n_epochs 11 --checkpoint_interval -1 --input_frames 11 --results_dir results/comb/500us/runs5

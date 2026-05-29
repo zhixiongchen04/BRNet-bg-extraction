@@ -1,49 +1,91 @@
-## Step-by-step instructions for beginners, who do not know Python, Anaconda, etc.
+# Beginner Guide
 
-1. Download and install the Anaconda program (https://conda.io/projects/conda/en/latest/user-guide/install/windows.html). You can find the "Anaconda Powershell Prompt" program after installation.
-<p align="center">
-  <img src="https://github.com/NICALab/SUPPORT/assets/31270778/7cfb1e22-7d86-4500-9e69-4a3f86facca7" width="700">
-  <img src="https://github.com/NICALab/SUPPORT/assets/31270778/4e842f32-b0ea-4450-b530-749ca0c70d97" width="500">
-  <br>Anaconda Powershell Prompt
-</p>
-2. Execute it and direct it to the folder where you want to install our program. (use "cd" and "ls" commands to change the current location)
-3. Clone the repository by entering the following command: "git clone https://github.com/NICALab/SUPPORT.git"
-<p align="center">
-  <img src="https://github.com/NICALab/SUPPORT/assets/31270778/d0efb21d-1812-450a-848a-6e2ba7dbee35" width="700">
-</p>
-4. Enter the following command: "cd ./SUPPORT"
-5. Enter the following command: "conda env create -f env.yml"
-<p align="center">
-  <img src="https://github.com/NICALab/SUPPORT/assets/31270778/04ce2f8a-fe9a-40df-9cf5-68fe48ebc9a3" width="700">
-</p>
-6. Enter the following command: "conda activate SUPPORT"
-7. Enter the following command: "conda install pytorch torchvision torchaudio pytorch-cuda=11.7 -c pytorch -c nvidia"
-<p align="center">
-  <img src="https://github.com/NICALab/SUPPORT/assets/31270778/e7b5a656-29f5-41d8-a9e5-c4046da03594" width="700">
-</p>
+This fork keeps the original SUPPORT GUI, but the current command-line research workflow centers on the rotated-shift blind-region U-Net. The steps below create a clean Python environment and run the current scripts.
 
-## After that, let's first run our default model to briefly check if it works!
-To run graphic-based program, enter the following command: "python -m src.GUI.train_GUI".
-<p align="center">
-  <img src="https://github.com/NICALab/SUPPORT/assets/31270778/6286fc13-e2d1-47b7-901a-8a5696d4f56d" width="700">
-  <img src="https://github.com/NICALab/SUPPORT/assets/31270778/0299b116-4f61-4fe4-9347-ea524b3b7e32" width="700">
-</p>
+## 1. Install Anaconda
 
-You can load your noisy image, and then click **Run**!
+Download and install Anaconda or Miniconda:
 
-## Trouble shooting
+<https://conda.io/projects/conda/en/latest/user-guide/install/>
 
-If you meet the following error,
+Open an Anaconda Prompt or terminal after installation.
+
+## 2. Clone This Repository
+
+```bash
+git clone https://github.com/zhixiongchen04/BRNet-bg-extraction.git
+cd BRNet-bg-extraction
 ```
-Torch not compiled with cuda enabled
+
+## 3. Create an Environment
+
+```bash
+conda create -n brnet python=3.11
+conda activate brnet
 ```
-Please follow the steps below.
 
-1. pip uninstall torch
-2. pip cache purge
-3. pip install torch -f https://download.pytorch.org/whl/torch_stable.html
+Install PyTorch using the command recommended for your machine from:
 
+<https://pytorch.org/get-started/locally/>
 
-## Notes
-1. Default model does not mean the model we are proud of. It is just for (1) Roughly see how the denoised outcome looks like, (2) Check if there is any problem in program running. The best is, training the SUPPORT model on your own data, and then test it to the same data. Current default model is trained with different data to yours (of course), the performance will not that good.
-2. Since we basically developed in the Linux environment, there may be some issues in Windows. Please let us know if you face any problems!!! Email is jay0118@kaist.ac.kr & djaalsgh159@kaist.ac.kr.
+Then install the common Python dependencies:
+
+```bash
+pip install numpy scipy scikit-image tifffile tqdm zarr tensorboard matplotlib
+```
+
+## 4. Check the Current Model
+
+```bash
+python scripts/verify_rotated_shift_unet.py
+```
+
+You should see shape-contract and blind-region checks pass.
+
+## 5. Train the Current Rotated-Shift Model
+
+Place your TIFF stack somewhere local, then run:
+
+```bash
+python -m src.train_rotated_shift_unet \
+  --noisy-data path/to/your_stack.tif \
+  --results-dir results/rotated_shift_unet_10ep \
+  --exp-name offset1_3x3 \
+  --n-epochs 10 \
+  --patch-size 1 128 128 \
+  --patch-interval 1 64 64 \
+  --batch-size 16 \
+  --unet-channels 96 128 192 256 \
+  --blind-region-offset 1 \
+  --lr 5e-4 \
+  --checkpoint-interval 1 \
+  --checkpoint-interval-batch -1
+```
+
+Checkpoints and logs will be written under `results/rotated_shift_unet_10ep/`. A 10-epoch run saves checkpoints from `model_0.pth` through `model_9.pth`.
+
+You can run the same default 10-epoch setup with:
+
+```bash
+./scripts/train_rotated_shift_unet_10_epochs.sh
+```
+
+## 6. Run Inference
+
+```bash
+python -m src.test_rotated_shift_unet \
+  --model-file results/rotated_shift_unet_10ep/offset1_3x3/model_9.pth \
+  --test-dir path/to/your_stack.tif \
+  --output-dir results/rotated_shift_unet_10ep/inference \
+  --patch-size 1 128 128 \
+  --patch-interval 1 64 64 \
+  --blind-region-offset 1
+```
+
+The denoised TIFF will be saved as `post_denoised_<input-name>.tif` in the output directory.
+
+## Troubleshooting
+
+If CUDA is unavailable, add `--use-cpu` when training or pass `--device cpu` during inference.
+
+If PyTorch reports that it was not compiled with CUDA support, reinstall PyTorch with the CUDA version that matches your system from the official PyTorch install page.

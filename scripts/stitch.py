@@ -12,8 +12,8 @@ import tifffile
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_INPUT_DIR = PROJECT_ROOT / "results" / "stack_fov_overlap" / "22_4"
-DEFAULT_OUTPUT_PATH = PROJECT_ROOT / "results" / "stack_fov_overlap" / "22_4_stitched.tif"
+DEFAULT_INPUT_DIR = PROJECT_ROOT / "results" / "stack_fov_overlap" / "22_4_official"
+DEFAULT_OUTPUT_PATH = PROJECT_ROOT / "results" / "stack_fov_overlap" / "22_4_stitched_official.tif"
 
 DEFAULT_OVERLAP = 12
 DEFAULT_TILE_SIZE = 512

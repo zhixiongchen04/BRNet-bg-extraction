@@ -1,0 +1,42 @@
+#!/bin/bash -l
+
+#$-P tianlabbpm
+#$-l h_rt=12:00:00
+#$-N rotated_shift_unet_10ep
+#$-m e
+#$-j y
+#$-o scc_log/rotated_shift_unet_10ep.log
+#$-pe omp 16
+#$-l gpus=1
+#$-l gpu_c=8.6
+#$-l gpu_type=L40S
+#$-l gpu_memory=48G
+
+module load miniconda
+
+HDF5_USE_FILE_LOCKING=FALSE
+
+conda deactivate
+conda activate deep_gpu
+
+TRAIN_DATA="${TRAIN_DATA:-results/stack_fov_overlap/22_4/4_6.tif}"
+RESULTS_DIR="${RESULTS_DIR:-results/rotated_shift_unet_10ep}"
+EXP_NAME="${EXP_NAME:-offset1_3x3}"
+BLIND_REGION_OFFSET="${BLIND_REGION_OFFSET:-1}"
+
+python -m src.train_rotated_shift_unet \
+  --noisy-data "$TRAIN_DATA" \
+  --results-dir "$RESULTS_DIR" \
+  --exp-name "$EXP_NAME" \
+  --n-epochs 10 \
+  --patch-size 1 128 128 \
+  --patch-interval 1 64 64 \
+  --batch-size 16 \
+  --unet-channels 96 128 192 256 \
+  --blind-region-offset "$BLIND_REGION_OFFSET" \
+  --lr 5e-4 \
+  --checkpoint-interval 1 \
+  --checkpoint-interval-batch -1 \
+  --n-cpu 8 \
+  --prefetch-factor 2 \
+  --use-amp
